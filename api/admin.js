@@ -173,7 +173,9 @@ export default async function handler(req,res){
     if(action==='teacher-sync-delete'&&req.method==='POST'){
       const code=String(body.code||'').trim();
       if(code.length<4||code.length>100)return send(res,400,{error:'Kod musi mieć od 4 do 100 znaków.'});
-      await redis(['DEL',teacherSyncKey(code)]);
+      const syncHash=hash('dziennik-kotow:'+code);
+      await redis(['SADD','dziennik-kotow:sync:revoked',syncHash]);
+      await redis(['DEL','dziennik-kotow:sync:'+syncHash]);
       return send(res,200,{ok:true});
     }
     if(action==='teacher-sync-delete-all'&&req.method==='POST'){
@@ -183,6 +185,10 @@ export default async function handler(req,res){
         cursor=String(result?.[0]??'0');
         const keys=Array.isArray(result?.[1])?result[1]:[];
         if(keys.length){
+          for(const key of keys){
+            const syncHash=String(key).slice('dziennik-kotow:sync:'.length);
+            if(/^[a-f0-9]{64}$/.test(syncHash))await redis(['SADD','dziennik-kotow:sync:revoked',syncHash]);
+          }
           for(let i=0;i<keys.length;i+=100){
             const batch=keys.slice(i,i+100);
             removed+=Number(await redis(['DEL',...batch]))||0;
