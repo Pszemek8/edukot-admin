@@ -68,6 +68,11 @@ h2{font:700 26px Caveat;color:var(--blue);margin:0 0 10px}
 
 <section id="panel" class="hidden">
   <div class="card">
+    <h2>🔑 Passkey administratora</h2>
+    <p class="muted" id="passkeyInfo">Po poprawnym loginie i haśle możesz skonfigurować Passkey. Przy kolejnych logowaniach będzie wymagany również Passkey.</p>
+    <div class="row"><button class="btn primary" id="addAdminPasskey" type="button">Dodaj Passkey</button><button class="btn danger" id="removeAdminPasskey" type="button">Usuń Passkey</button></div>
+  </div>
+  <div class="card">
     <h2>Status systemu</h2>
     <div class="grid">
       <div class="stat"><b id="sInv">—</b>Kody (wszystkie)</div>
@@ -122,7 +127,7 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function url(path){return (API_BASE||'')+path}
 
 async function api(action,extra={},method){
-  const isGet=['summary','invites','requests'].includes(action);
+  const isGet=['summary','invites','requests','passkey-status'].includes(action);
   const m=method||(isGet?'GET':'POST');
   const r=await fetch(url('/api/admin')+(isGet?'?action='+encodeURIComponent(action):''),{
     method:m,
@@ -160,6 +165,13 @@ async function doLogin(){
     await api('verify');
     sessionStorage.setItem(KEY_LOGIN,adminLogin);
     sessionStorage.setItem(KEY_PASS,adminPassword);
+    const state=await api('passkey-status');
+    if(state.registered){
+      const {startAuthentication}=await import('https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@13.3.0/+esm');
+      const setup=await api('passkey-login-options');
+      const response=await startAuthentication({optionsJSON:setup.options});
+      await api('passkey-login-verify',{flowId:setup.flowId,response});
+    }
     $('#loginSection').classList.add('hidden');
     $('#panel').classList.remove('hidden');
     $('#logout').classList.remove('hidden');
@@ -189,6 +201,32 @@ $('#logout').onclick=()=>{
   $('#adminPassword').value='';
 };
 $('#refresh').onclick=()=>refreshAll();
+
+async function refreshAdminPasskey(){
+  try{
+    const state=await api('passkey-status');
+    $('#passkeyInfo').textContent=state.registered
+      ?'Passkey jest skonfigurowany. Przy każdym nowym logowaniu po loginie i haśle będzie wymagane potwierdzenie Passkey.'
+      :'Passkey nie jest jeszcze skonfigurowany. Dodaj go, aby włączyć dodatkowe potwierdzenie logowania.';
+    $('#addAdminPasskey').classList.toggle('hidden',state.registered);
+    $('#removeAdminPasskey').classList.toggle('hidden',!state.registered);
+  }catch(e){$('#passkeyInfo').textContent=e.message}
+}
+$('#addAdminPasskey').onclick=async()=>{
+  try{
+    const {startRegistration}=await import('https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@13.3.0/+esm');
+    const setup=await api('passkey-register-options');
+    const response=await startRegistration({optionsJSON:setup.options});
+    await api('passkey-register-verify',{flowId:setup.flowId,response});
+    alert('Passkey administratora został dodany! Przy następnym logowaniu będzie wymagany po loginie i haśle. 🔑');
+    await refreshAdminPasskey();
+  }catch(e){alert('Nie udało się dodać Passkey: '+(e.message||'spróbuj ponownie'))}
+};
+$('#removeAdminPasskey').onclick=async()=>{
+  if(!confirm('Usunąć Passkey administratora? Kolejne logowanie będzie wymagało tylko loginu i hasła.'))return;
+  try{await api('passkey-remove');await refreshAdminPasskey();alert('Passkey usunięty.')}
+  catch(e){alert(e.message)}
+};
 
 async function refreshAll(){
   try{
