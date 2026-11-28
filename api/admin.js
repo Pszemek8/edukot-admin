@@ -1,4 +1,8 @@
-import {createHash,timingSafeEqual} from 'node:crypto';
+import {createHash,timingSafeEqual,randomBytes} from 'node:crypto';
+import {
+  generateRegistrationOptions, verifyRegistrationResponse,
+  generateAuthenticationOptions, verifyAuthenticationResponse
+} from '@simplewebauthn/server';
 
 const hash=s=>createHash('sha256').update(String(s)).digest('hex');
 const send=(res,n,d)=>res.status(n).json(d);
@@ -15,6 +19,36 @@ async function redis(cmd){
 const inviteKey=code=>'edukot:invite:'+hash(String(code).trim().toUpperCase());
 const reqKey=id=>'edukot:request:'+hash(id);
 const INVITES_SET='edukot:invites';
+const PASSKEYS_KEY='edukot:admin:passkeys';
+const CHALLENGE_TTL=300;
+function requestOrigin(req){
+  const origin=String(req.headers.origin||'');
+  const host=String(req.headers.host||'').split(':')[0].toLowerCase();
+  let parsed;
+  try{parsed=new URL(origin)}catch{throw Error('Brak prawidłowego adresu Origin')}
+  if(parsed.protocol!=='https:'||parsed.hostname.toLowerCase()!==host)throw Error('Passkey działa tylko przez HTTPS na tej stronie');
+  return {origin:parsed.origin,rpID:parsed.hostname};
+}
+async function passkeys(){
+  const raw=await redis(['GET',PASSKEYS_KEY]);
+  if(!raw)return [];
+  try{const value=JSON.parse(raw);return Array.isArray(value)?value:[]}catch{throw Error('Dane Passkey są uszkodzone')}
+}
+async function saveChallenge(id,value){
+  await redis(['SET','edukot:admin:passkey:challenge:'+id,JSON.stringify(value),'EX',CHALLENGE_TTL]);
+}
+async function takeChallenge(id,kind){
+  if(!/^[a-f0-9]{48}$/.test(id))return null;
+  const key='edukot:admin:passkey:challenge:'+id;
+  const raw=await redis(['GET',key]);
+  await redis(['DEL',key]);
+  if(!raw)return null;
+  const value=JSON.parse(raw);
+  return value.kind===kind?value:null;
+}
+function newFlowId(){return randomBytes(24).toString('hex')}
+
+
 const REQUESTS_SET='edukot:requests';
 
 const clientIp=req=>String(req.headers['x-forwarded-for']||req.socket?.remoteAddress||'?').split(',')[0].trim();
@@ -66,6 +100,74 @@ export default async function handler(req,res){
     }
 
     if(!await adminAuth(req,res))return;
+
+    if(action==='passkey-status'&&req.method==='GET'){
+      const list=await passkeys();
+      return send(res,200,{registered:list.length>0});
+    }
+    if(action==='passkey-register-options'&&req.method==='POST'){
+      const {origin,rpID}=requestOrigin(req);
+      const list=await passkeys();
+      if(list.length)return send(res,409,{error:'Passkey jest już skonfigurowany. Usuń go przed dodaniem nowego.'});
+      const options=await generateRegistrationOptions({
+        rpName:'EduKot Admin',rpID,
+        userID:new Uint8Array(createHash('sha256').update('edukot-admin-account').digest()),
+        userName:'administrator-edukot',userDisplayName:'Administrator EduKota',
+        attestationType:'none',
+        authenticatorSelection:{residentKey:'preferred',userVerification:'required'}
+      });
+      const flowId=newFlowId();
+      await saveChallenge(flowId,{kind:'register',challenge:options.challenge,origin,rpID});
+      return send(res,200,{flowId,options});
+    }
+    if(action==='passkey-register-verify'&&req.method==='POST'){
+      const saved=await takeChallenge(String(body.flowId||''),'register');
+      if(!saved)return send(res,400,{error:'Rejestracja wygasła. Spróbuj ponownie.'});
+      const verification=await verifyRegistrationResponse({
+        response:body.response,expectedChallenge:saved.challenge,
+        expectedOrigin:saved.origin,expectedRPID:saved.rpID,requireUserVerification:true
+      });
+      if(!verification.verified||!verification.registrationInfo)return send(res,400,{error:'Nie udało się potwierdzić Passkey.'});
+      const credential=verification.registrationInfo.credential;
+      const list=await passkeys();
+      if(list.some(item=>item.id===credential.id))return send(res,409,{error:'Ten Passkey jest już dodany.'});
+      list.push({id:credential.id,publicKey:Buffer.from(credential.publicKey).toString('base64url'),counter:credential.counter,transports:credential.transports||[]});
+      await redis(['SET',PASSKEYS_KEY,JSON.stringify(list)]);
+      return send(res,200,{ok:true});
+    }
+    if(action==='passkey-login-options'&&req.method==='POST'){
+      const {origin,rpID}=requestOrigin(req);
+      const list=await passkeys();
+      if(!list.length)return send(res,404,{error:'Nie skonfigurowano Passkey.'});
+      const options=await generateAuthenticationOptions({
+        rpID,allowCredentials:list.map(item=>({id:item.id,transports:item.transports||[]})),
+        userVerification:'required'
+      });
+      const flowId=newFlowId();
+      await saveChallenge(flowId,{kind:'login',challenge:options.challenge,origin,rpID});
+      return send(res,200,{flowId,options});
+    }
+    if(action==='passkey-login-verify'&&req.method==='POST'){
+      const saved=await takeChallenge(String(body.flowId||''),'login');
+      if(!saved)return send(res,400,{error:'Logowanie Passkey wygasło. Spróbuj ponownie.'});
+      const list=await passkeys();
+      const stored=list.find(item=>item.id===String(body.response?.id||''));
+      if(!stored)return send(res,401,{error:'Nie rozpoznano tego Passkey.'});
+      const verification=await verifyAuthenticationResponse({
+        response:body.response,expectedChallenge:saved.challenge,
+        expectedOrigin:saved.origin,expectedRPID:saved.rpID,
+        credential:{id:stored.id,publicKey:new Uint8Array(Buffer.from(stored.publicKey,'base64url')),counter:stored.counter,transports:stored.transports||[]},
+        requireUserVerification:true
+      });
+      if(!verification.verified)return send(res,401,{error:'Nie udało się potwierdzić Passkey.'});
+      stored.counter=verification.authenticationInfo.newCounter;
+      await redis(['SET',PASSKEYS_KEY,JSON.stringify(list)]);
+      return send(res,200,{ok:true});
+    }
+    if(action==='passkey-remove'&&req.method==='POST'){
+      await redis(['DEL',PASSKEYS_KEY]);
+      return send(res,200,{ok:true});
+    }
 
     // Podsumowanie
     if(req.method==='GET'&&action==='summary'){
