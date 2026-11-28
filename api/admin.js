@@ -168,6 +168,30 @@ export default async function handler(req,res){
       await redis(['DEL',PASSKEYS_KEY]);
       return send(res,200,{ok:true});
     }
+    // Kody synchronizacji dziennika nauczyciela (oddzielone od kodów rodziców).
+    const teacherSyncKey=code=>'dziennik-kotow:sync:'+hash('dziennik-kotow:'+String(code).trim());
+    if(action==='teacher-sync-delete'&&req.method==='POST'){
+      const code=String(body.code||'').trim();
+      if(code.length<4||code.length>100)return send(res,400,{error:'Kod musi mieć od 4 do 100 znaków.'});
+      await redis(['DEL',teacherSyncKey(code)]);
+      return send(res,200,{ok:true});
+    }
+    if(action==='teacher-sync-delete-all'&&req.method==='POST'){
+      let cursor='0',removed=0;
+      do{
+        const result=await redis(['SCAN',cursor,'MATCH','dziennik-kotow:sync:*','COUNT',100]);
+        cursor=String(result?.[0]??'0');
+        const keys=Array.isArray(result?.[1])?result[1]:[];
+        if(keys.length){
+          for(let i=0;i<keys.length;i+=100){
+            const batch=keys.slice(i,i+100);
+            removed+=Number(await redis(['DEL',...batch]))||0;
+          }
+        }
+      }while(cursor!=='0');
+      return send(res,200,{ok:true,removed});
+    }
+
     if(action==='maintenance-status'&&req.method==='GET'){
       const raw=await redis(['GET','edukot:maintenance']);
       let state={enabled:false,message:''};
