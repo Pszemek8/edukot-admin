@@ -355,16 +355,31 @@ document.addEventListener('click',async e=>{
 });
 
 if(adminLogin&&adminPassword){
-  api('verify').then(()=>{
+  (async()=>{
+    await api('verify');
+    const state=await api('passkey-status');
+    if(state.registered){
+      const {startAuthentication}=await import('https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@13.3.0/+esm');
+      const setup=await api('passkey-login-options');
+      const response=await startAuthentication({optionsJSON:setup.options});
+      await api('passkey-login-verify',{flowId:setup.flowId,response});
+    }
     $('#loginSection').classList.add('hidden');
     $('#panel').classList.remove('hidden');
     $('#logout').classList.remove('hidden');
-    refreshAll();
-  }).catch(()=>{
+    await refreshAll();
+  })().catch(error=>{
     sessionStorage.removeItem(KEY_LOGIN);
     sessionStorage.removeItem(KEY_PASS);
     adminLogin='';
     adminPassword='';
+    $('#loginSection').classList.remove('hidden');
+    $('#panel').classList.add('hidden');
+    $('#logout').classList.add('hidden');
+    const msg=$('#loginMsg');
+    msg.classList.remove('hidden');
+    msg.textContent=error.message||'Nie udało się zalogować.';
+    msg.classList.add('error');
   });
 }
 
