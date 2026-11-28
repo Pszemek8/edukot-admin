@@ -183,7 +183,7 @@ export default async function handler(req,res){
       do{
         const result=await redis(['SCAN',cursor,'MATCH','dziennik-kotow:sync:*','COUNT',100]);
         cursor=String(result?.[0]??'0');
-        const keys=Array.isArray(result?.[1])?result[1]:[];
+        const keys=(Array.isArray(result?.[1])?result[1]:[]).filter(key=>/^[a-f0-9]{64}$/.test(String(key).slice('dziennik-kotow:sync:'.length)));
         if(keys.length){
           for(const key of keys){
             const syncHash=String(key).slice('dziennik-kotow:sync:'.length);
