@@ -95,6 +95,18 @@ h2{font:700 26px Caveat;color:var(--blue);margin:0 0 10px}
     <p class="row"><button class="btn" id="refresh" type="button">Odśwież</button></p>
   </div>
 
+  <div class="card">
+    <h2>☁️ Kody synchronizacji nauczyciela</h2>
+    <p class="muted">To są osobne kody dziennika nauczyciela, a nie kody zaproszeń rodziców/kotków. Usunięcie kodu odłącza wszystkie urządzenia, które go używają.</p>
+    <label for="teacherSyncCode">Usuń konkretny kod synchronizacji</label>
+    <div class="row">
+      <input id="teacherSyncCode" type="password" autocomplete="off" placeholder="Wpisz kod nauczyciela" style="flex:1;min-width:160px">
+      <button class="btn danger" id="deleteTeacherSync" type="button">Usuń kod</button>
+    </div>
+    <p><button class="btn danger" id="deleteAllTeacherSync" type="button">Usuń WSZYSTKIE kody synchronizacji nauczyciela</button></p>
+    <div id="teacherSyncMsg" class="notice hidden" aria-live="polite"></div>
+  </div>
+
   <div class="card tools">
     <h2>Narzędzia (kody synchronizacji)</h2>
     <p class="muted">Kody zaproszeń służą do synchronizacji rodzica z uczniem. Tu możesz je masowo wyłączać i usuwać.</p>
@@ -257,6 +269,30 @@ async function setMaintenance(enabled){
     await refreshMaintenance();
   }catch(e){box.textContent=e.message;box.classList.add('error')}
 }
+async function deleteTeacherSyncCode(all=false){
+  const code=$('#teacherSyncCode').value.trim();
+  if(!all&&!code){showTeacherSyncMsg('Wpisz kod synchronizacji.',true);return}
+  const question=all
+    ?'Usunąć WSZYSTKIE kody synchronizacji nauczyciela? Wszystkie urządzenia korzystające z tych kodów zostaną odłączone.'
+    :'Usunąć ten kod synchronizacji nauczyciela? Wszystkie urządzenia korzystające z niego zostaną odłączone.';
+  if(!confirm(question))return;
+  try{
+    const result=await api(all?'teacher-sync-delete-all':'teacher-sync-delete',all?{}:{code});
+    showTeacherSyncMsg(all
+      ?'Usunięto i unieważniono kody: '+result.removed+'.'
+      :'Kod został usunięty i trwale unieważniony. Urządzenia muszą użyć nowego kodu.',false);
+    if(!all)$('#teacherSyncCode').value='';
+  }catch(e){showTeacherSyncMsg(e.message,true)}
+}
+function showTeacherSyncMsg(message,isError){
+  const el=$('#teacherSyncMsg');
+  el.classList.remove('hidden','error');
+  el.textContent=message;
+  if(isError)el.classList.add('error');
+}
+$('#deleteTeacherSync').onclick=()=>deleteTeacherSyncCode(false);
+$('#deleteAllTeacherSync').onclick=()=>deleteTeacherSyncCode(true);
+
 $('#maintenanceOn').onclick=()=>setMaintenance(true);
 $('#maintenanceOff').onclick=()=>setMaintenance(false);
 
