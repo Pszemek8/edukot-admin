@@ -168,6 +168,18 @@ export default async function handler(req,res){
       await redis(['DEL',PASSKEYS_KEY]);
       return send(res,200,{ok:true});
     }
+    if(action==='maintenance-status'&&req.method==='GET'){
+      const raw=await redis(['GET','edukot:maintenance']);
+      let state={enabled:false,message:''};
+      if(raw){try{state=Object.assign(state,JSON.parse(raw))}catch{}}
+      return send(res,200,{enabled:!!state.enabled,message:String(state.message||'')});
+    }
+    if(action==='maintenance-set'&&req.method==='POST'){
+      const enabled=body.enabled===true||body.enabled==='true'||body.enabled===1||body.enabled==='1';
+      const message=String(body.message||'Przepraszamy, naprawiamy błędy. Aplikacja może chwilowo nie działać.').slice(0,240);
+      await redis(['SET','edukot:maintenance',JSON.stringify({enabled,message,updatedAt:Date.now()})]);
+      return send(res,200,{ok:true,enabled,message});
+    }
 
     // Podsumowanie
     if(req.method==='GET'&&action==='summary'){
