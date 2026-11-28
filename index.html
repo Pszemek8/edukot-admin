@@ -73,6 +73,17 @@ h2{font:700 26px Caveat;color:var(--blue);margin:0 0 10px}
     <div class="row"><button class="btn primary" id="addAdminPasskey" type="button">Dodaj Passkey</button><button class="btn danger" id="removeAdminPasskey" type="button">Usuń Passkey</button></div>
   </div>
   <div class="card">
+    <h2>🛠️ Komunikat o przerwie technicznej</h2>
+    <p class="muted" id="maintenanceInfo">Sprawdzam status…</p>
+    <label for="maintenanceMessage">Treść komunikatu</label>
+    <textarea id="maintenanceMessage" rows="3" maxlength="240">Przepraszamy, naprawiamy błędy. Aplikacja może chwilowo nie działać.</textarea>
+    <p class="row">
+      <button class="btn warn" id="maintenanceOn" type="button">Włącz komunikat</button>
+      <button class="btn" id="maintenanceOff" type="button">Wyłącz komunikat</button>
+    </p>
+    <div id="maintenanceMsg" class="notice hidden" aria-live="polite"></div>
+  </div>
+  <div class="card">
     <h2>Status systemu</h2>
     <div class="grid">
       <div class="stat"><b id="sInv">—</b>Kody (wszystkie)</div>
@@ -127,7 +138,7 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function url(path){return (API_BASE||'')+path}
 
 async function api(action,extra={},method){
-  const isGet=['summary','invites','requests','passkey-status'].includes(action);
+  const isGet=['summary','invites','requests','passkey-status','maintenance-status'].includes(action);
   const m=method||(isGet?'GET':'POST');
   const r=await fetch(url('/api/admin')+(isGet?'?action='+encodeURIComponent(action):''),{
     method:m,
@@ -228,7 +239,29 @@ $('#removeAdminPasskey').onclick=async()=>{
   catch(e){alert(e.message)}
 };
 
+async function refreshMaintenance(){
+  try{
+    const s=await api('maintenance-status');
+    $('#maintenanceInfo').textContent=s.enabled?'🟠 Komunikat jest WŁĄCZONY.':'🟢 Komunikat jest wyłączony.';
+    if(s.message)$('#maintenanceMessage').value=s.message;
+  }catch(e){$('#maintenanceInfo').textContent=e.message}
+}
+async function setMaintenance(enabled){
+  const box=$('#maintenanceMsg');
+  box.classList.remove('hidden','error');
+  box.textContent='Zapisywanie…';
+  try{
+    const message=$('#maintenanceMessage').value.trim()||'Przepraszamy, naprawiamy błędy. Aplikacja może chwilowo nie działać.';
+    await api('maintenance-set',{enabled,message});
+    box.textContent=enabled?'Włączono komunikat w aplikacji rodzica i nauczyciela.':'Wyłączono komunikat. Aplikacje wrócą do normalnego działania.';
+    await refreshMaintenance();
+  }catch(e){box.textContent=e.message;box.classList.add('error')}
+}
+$('#maintenanceOn').onclick=()=>setMaintenance(true);
+$('#maintenanceOff').onclick=()=>setMaintenance(false);
+
 async function refreshAll(){
+  await refreshMaintenance();
   try{
     const s=await api('summary');
     $('#sInv').textContent=s.invitesTotal;
