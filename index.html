@@ -48,6 +48,7 @@ h2{font:700 26px Caveat;color:var(--blue);margin:0 0 10px}
 <header>
   <div><h1>EduKot Admin 3.0.0</h1><small>Osobny panel · login + hasło z ENV</small></div>
   <div class="sp"></div>
+  <button class="btn hidden" id="forgetDevice" type="button">Zapomnij urządzenie</button>
   <button class="btn hidden" id="logout" type="button">Wyloguj</button>
 </header>
 <div class="wrap">
@@ -60,6 +61,7 @@ h2{font:700 26px Caveat;color:var(--blue);margin:0 0 10px}
     <input id="adminLogin" type="text" autocomplete="username" placeholder="Login admina">
     <label for="adminPassword">Hasło</label>
     <input id="adminPassword" type="password" autocomplete="current-password" placeholder="Hasło">
+    <label class="row"><input id="rememberDevice" type="checkbox" style="width:auto"> Zapamiętaj to urządzenie na 30 dni (po Passkey)</label>
     <p class="row"><button class="btn primary" id="loginBtn" type="button">Zaloguj</button></p>
     <div id="loginMsg" class="notice hidden" aria-live="polite"></div>
   </div>
@@ -164,7 +166,8 @@ async function api(action,extra={},method){
       'x-admin-login':adminLogin,
       'x-admin-password':adminPassword
     },
-    body:isGet?undefined:JSON.stringify({action,...extra})
+    body:isGet?undefined:JSON.stringify({action,...extra}),
+    credentials:'same-origin'
   });
   const d=await r.json().catch(()=>({}));
   if(!r.ok)throw new Error(d.error||'Błąd API');
@@ -190,19 +193,21 @@ async function doLogin(){
   }
   msg.textContent='Sprawdzam…';
   try{
-    await api('verify');
+    const auth=await api('verify');
     sessionStorage.setItem(KEY_LOGIN,adminLogin);
     sessionStorage.setItem(KEY_PASS,adminPassword);
     const state=await api('passkey-status');
-    if(state.registered&&(await api('passkey-policy')).required){
+    const policy=await api('passkey-policy');
+    if(state.registered&&policy.required&&!auth.rememberedDevice){
       const {startAuthentication}=await import('https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@13.3.0/+esm');
       const setup=await api('passkey-login-options');
       const response=await startAuthentication({optionsJSON:setup.options});
-      await api('passkey-login-verify',{flowId:setup.flowId,response});
+      await api('passkey-login-verify',{flowId:setup.flowId,response,rememberDevice:$('#rememberDevice').checked});
     }
     $('#loginSection').classList.add('hidden');
     $('#panel').classList.remove('hidden');
     $('#logout').classList.remove('hidden');
+    $('#forgetDevice').classList.remove('hidden');
     await refreshAll();
   }catch(e){
     adminLogin='';
@@ -217,6 +222,13 @@ async function doLogin(){
 $('#loginBtn').onclick=doLogin;
 $('#adminPassword').addEventListener('keydown',e=>{if(e.key==='Enter')doLogin()});
 $('#adminLogin').addEventListener('keydown',e=>{if(e.key==='Enter')$('#adminPassword').focus()});
+$('#forgetDevice').onclick=async()=>{
+  try{
+    await api('device-forget');
+    $('#forgetDevice').classList.add('hidden');
+    alert('To urządzenie nie będzie już zapamiętane. Przy następnym logowaniu może być potrzebny Passkey.');
+  }catch(e){alert(e.message)}
+};
 $('#logout').onclick=()=>{
   adminLogin='';
   adminPassword='';
@@ -225,6 +237,7 @@ $('#logout').onclick=()=>{
   $('#panel').classList.add('hidden');
   $('#loginSection').classList.remove('hidden');
   $('#logout').classList.add('hidden');
+  $('#forgetDevice').classList.add('hidden');
   $('#adminLogin').value='';
   $('#adminPassword').value='';
 };
@@ -435,12 +448,12 @@ document.addEventListener('click',async e=>{
   }catch(err){alert(err.message)}
 });
 
-if(adminLogin&&adminPassword){
+{
   (async()=>{
-    await api('verify');
+    const auth=await api('verify');
     const state=await api('passkey-status');
     const policy=await api('passkey-policy');
-    if(state.registered&&policy.required){
+    if(state.registered&&policy.required&&!auth.rememberedDevice){
       const {startAuthentication}=await import('https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@13.3.0/+esm');
       const setup=await api('passkey-login-options');
       const response=await startAuthentication({optionsJSON:setup.options});
@@ -449,6 +462,7 @@ if(adminLogin&&adminPassword){
     $('#loginSection').classList.add('hidden');
     $('#panel').classList.remove('hidden');
     $('#logout').classList.remove('hidden');
+    $('#forgetDevice').classList.remove('hidden');
     await refreshAll();
   })().catch(error=>{
     sessionStorage.removeItem(KEY_LOGIN);
@@ -458,10 +472,12 @@ if(adminLogin&&adminPassword){
     $('#loginSection').classList.remove('hidden');
     $('#panel').classList.add('hidden');
     $('#logout').classList.add('hidden');
-    const msg=$('#loginMsg');
-    msg.classList.remove('hidden');
-    msg.textContent=passkeyErrorMessage(error);
-    msg.classList.add('error');
+    if(adminLogin||adminPassword){
+      const msg=$('#loginMsg');
+      msg.classList.remove('hidden');
+      msg.textContent=passkeyErrorMessage(error);
+      msg.classList.add('error');
+    }
   });
 }
 
