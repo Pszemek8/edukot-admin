@@ -19,7 +19,9 @@ async function redis(cmd){
 const inviteKey=code=>'edukot:invite:'+hash(String(code).trim().toUpperCase());
 const reqKey=id=>'edukot:request:'+hash(id);
 const INVITES_SET='edukot:invites';
-const PASSKEYS_KEY='edukot:admin:passkeys';\nconst PASSKEY_POLICY='edukot:admin:passkey-required';
+const PASSKEYS_KEY='edukot:admin:passkeys';
+const PASSKEY_POLICY='edukot:admin:passkey-required';
+const PASSKEY_POLICY='edukot:admin:passkey-required';
 const CHALLENGE_TTL=300;
 function requestOrigin(req){
   const origin=String(req.headers.origin||'');
@@ -101,7 +103,11 @@ export default async function handler(req,res){
 
     if(!await adminAuth(req,res))return;
 
-    if(action==='passkey-policy'&&req.method==='GET'){return send(res,200,{required:(await redis(['GET',PASSKEY_POLICY]))==='1'});}\n    if(action==='passkey-policy-set'&&req.method==='POST'){await redis(['SET',PASSKEY_POLICY,body.required?'1':'0']);return send(res,200,{ok:true,required:!!body.required});}\n    if(action==='passkey-status'&&req.method==='GET'){
+    if(action==='passkey-policy'&&req.method==='GET'){return send(res,200,{required:(await redis(['GET',PASSKEY_POLICY]))==='1'});}
+    if(action==='passkey-policy-set'&&req.method==='POST'){await redis(['SET',PASSKEY_POLICY,body.required?'1':'0']);return send(res,200,{ok:true,required:!!body.required});}
+    if(action==='passkey-policy'&&req.method==='GET'){return send(res,200,{required:(await redis(['GET',PASSKEY_POLICY]))==='1'});}
+    if(action==='passkey-policy-set'&&req.method==='POST'){await redis(['SET',PASSKEY_POLICY,body.required?'1':'0']);return send(res,200,{ok:true,required:!!body.required});}
+    if(action==='passkey-status'&&req.method==='GET'){
       const list=await passkeys();
       return send(res,200,{registered:list.length>0});
     }
@@ -170,7 +176,9 @@ export default async function handler(req,res){
     }
     // Kody synchronizacji dziennika nauczyciela (oddzielone od kodów rodziców).
     const teacherSyncKey=code=>'dziennik-kotow:sync:'+hash('dziennik-kotow:'+String(code).trim());
-    if(action==='teacher-sync-list'&&req.method==='GET'){let cursor='0',items=[];do{const result=await redis(['SCAN',cursor,'MATCH','dziennik-kotow:sync:*','COUNT',100]);cursor=String(result?.[0]??'0');const keys=(Array.isArray(result?.[1])?result[1]:[]).filter(key=>/^[a-f0-9]{64}$/.test(String(key).slice('dziennik-kotow:sync:'.length)));items.push(...keys.map(key=>({id:key.slice('dziennik-kotow:sync:'.length)})));}while(cursor!=='0');return send(res,200,{items});}\n    if(action==='teacher-sync-delete-hash'&&req.method==='POST'){const syncHash=String(body.hash||'');if(!/^[a-f0-9]{64}$/.test(syncHash))return send(res,400,{error:'Nieprawidłowy identyfikator'});await redis(['SADD','dziennik-kotow:sync:revoked',syncHash]);await redis(['DEL','dziennik-kotow:sync:'+syncHash]);return send(res,200,{ok:true});}\n    if(action==='teacher-sync-delete'&&req.method==='POST'){
+    if(action==='teacher-sync-list'&&req.method==='GET'){let cursor='0',items=[];do{const result=await redis(['SCAN',cursor,'MATCH','dziennik-kotow:sync:*','COUNT',100]);cursor=String(result?.[0]??'0');const keys=(Array.isArray(result?.[1])?result[1]:[]).filter(key=>/^[a-f0-9]{64}$/.test(String(key).slice('dziennik-kotow:sync:'.length)));items.push(...keys.map(key=>({id:key.slice('dziennik-kotow:sync:'.length)})));}while(cursor!=='0');return send(res,200,{items});}
+    if(action==='teacher-sync-delete-hash'&&req.method==='POST'){const syncHash=String(body.hash||'');if(!/^[a-f0-9]{64}$/.test(syncHash))return send(res,400,{error:'Nieprawidłowy identyfikator'});await redis(['SADD','dziennik-kotow:sync:revoked',syncHash]);await redis(['DEL','dziennik-kotow:sync:'+syncHash]);return send(res,200,{ok:true});}
+    if(action==='teacher-sync-delete'&&req.method==='POST'){
       const code=String(body.code||'').trim();
       if(code.length<4||code.length>100)return send(res,400,{error:'Kod musi mieć od 4 do 100 znaków.'});
       const syncHash=hash('dziennik-kotow:'+code);
