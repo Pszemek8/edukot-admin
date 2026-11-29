@@ -197,6 +197,13 @@ export default async function handler(req,res){
     }
     if(action==='passkey-remove'&&req.method==='POST'){
       await redis(['DEL',PASSKEYS_KEY]);
+      let cursor='0';
+      do{
+        const result=await redis(['SCAN',cursor,'MATCH','edukot:admin:trusted-device:*','COUNT',100]);
+        cursor=String(result?.[0]??'0');
+        const keys=Array.isArray(result?.[1])?result[1]:[];
+        for(let i=0;i<keys.length;i+=100)await redis(['DEL',...keys.slice(i,i+100)]);
+      }while(cursor!=='0');
       return send(res,200,{ok:true});
     }
     // Kody synchronizacji dziennika nauczyciela (oddzielone od kodów rodziców).
