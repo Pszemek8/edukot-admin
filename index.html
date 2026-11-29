@@ -69,8 +69,8 @@ h2{font:700 26px Caveat;color:var(--blue);margin:0 0 10px}
 <section id="panel" class="hidden">
   <div class="card">
     <h2>🔑 Passkey administratora</h2>
-    <p class="muted" id="passkeyInfo">Po poprawnym loginie i haśle możesz skonfigurować Passkey. Przy kolejnych logowaniach będzie wymagany również Passkey.</p>
-    <div class="row"><button class="btn primary" id="addAdminPasskey" type="button">Dodaj Passkey</button><button class="btn danger" id="removeAdminPasskey" type="button">Usuń Passkey</button></div>
+    <p class="muted" id="passkeyInfo">Passkey może być opcjonalny.</p>
+    <label class="row"><input id="passkeyRequired" type="checkbox" style="width:auto"> Wymagaj Passkey przy logowaniu</label><div class="row"><button class="btn primary" id="addAdminPasskey" type="button">Dodaj Passkey</button><button class="btn danger" id="removeAdminPasskey" type="button">Usuń Passkey</button></div>
   </div>
   <div class="card">
     <h2>🛠️ Komunikat o przerwie technicznej</h2>
@@ -104,7 +104,7 @@ h2{font:700 26px Caveat;color:var(--blue);margin:0 0 10px}
       <button class="btn danger" id="deleteTeacherSync" type="button">Usuń kod</button>
     </div>
     <p><button class="btn danger" id="deleteAllTeacherSync" type="button">Usuń WSZYSTKIE kody synchronizacji nauczyciela</button></p>
-    <div id="teacherSyncMsg" class="notice hidden" aria-live="polite"></div>
+    <div id="teacherSyncMsg" class="notice hidden" aria-live="polite"></div><div id="teacherSyncList">Ładowanie listy…</div><button class="btn" id="refreshTeacherSync" type="button">Odśwież listę</button>
   </div>
 
   <div class="card tools">
@@ -150,7 +150,7 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function url(path){return (API_BASE||'')+path}
 
 async function api(action,extra={},method){
-  const isGet=['summary','invites','requests','passkey-status','maintenance-status'].includes(action);
+  const isGet=['summary','invites','requests','passkey-status','maintenance-status','passkey-policy','teacher-sync-list'].includes(action);
   const m=method||(isGet?'GET':'POST');
   const r=await fetch(url('/api/admin')+(isGet?'?action='+encodeURIComponent(action):''),{
     method:m,
@@ -241,11 +241,11 @@ $('#addAdminPasskey').onclick=async()=>{
     const setup=await api('passkey-register-options');
     const response=await startRegistration({optionsJSON:setup.options});
     await api('passkey-register-verify',{flowId:setup.flowId,response});
-    alert('Passkey administratora został dodany! Przy następnym logowaniu będzie wymagany po loginie i haśle. 🔑');
+    alert('Passkey administratora został dodany! 🔑');
     await refreshAdminPasskey();
   }catch(e){alert('Nie udało się dodać Passkey: '+(e.message||'spróbuj ponownie'))}
 };
-$('#removeAdminPasskey').onclick=async()=>{
+$('#passkeyRequired').onchange=async()=>{try{await api('passkey-policy-set',{required:$('#passkeyRequired').checked});await refreshAdminPasskey()}catch(e){alert(e.message);$('#passkeyRequired').checked=!$('#passkeyRequired').checked}};\n$('#removeAdminPasskey').onclick=async()=>{
   if(!confirm('Usunąć Passkey administratora? Kolejne logowanie będzie wymagało tylko loginu i hasła.'))return;
   try{await api('passkey-remove');await refreshAdminPasskey();alert('Passkey usunięty.')}
   catch(e){alert(e.message)}
@@ -291,7 +291,7 @@ function showTeacherSyncMsg(message,isError){
   if(isError)el.classList.add('error');
 }
 $('#deleteTeacherSync').onclick=()=>deleteTeacherSyncCode(false);
-$('#deleteAllTeacherSync').onclick=()=>deleteTeacherSyncCode(true);
+$('#deleteAllTeacherSync').onclick=()=>deleteTeacherSyncCode(true);\n$('#refreshTeacherSync').onclick=refreshTeacherSyncList;\nasync function refreshTeacherSyncList(){try{const d=await api('teacher-sync-list');const el=$('#teacherSyncList');el.innerHTML=d.items.length?d.items.map(x=>`<div class=\"entry\"><b>Synchronizacja ${esc(x.id.slice(0,12))}…</b><div class=\"muted\">Identyfikator techniczny · nie jest oryginalnym kodem</div><button class=\"btn danger\" data-syncdelete=\"${esc(x.id)}\">Usuń tę synchronizację</button></div>`).join(''):'<p class=\"muted\">Brak zapisanych synchronizacji.</p>';}catch(e){$('#teacherSyncList').textContent=e.message}}
 
 $('#maintenanceOn').onclick=()=>setMaintenance(true);
 $('#maintenanceOff').onclick=()=>setMaintenance(false);
@@ -402,7 +402,7 @@ $('#btnClearRequests').onclick=async()=>{
 document.addEventListener('click',async e=>{
   const t=e.target;
   try{
-    if(t.dataset?.toggle){
+    if(t.dataset?.syncdelete){if(!confirm('Usunąć tę synchronizację?'))return;await api('teacher-sync-delete-hash',{hash:t.dataset.syncdelete});await refreshTeacherSyncList();}\n    if(t.dataset?.toggle){
       await api('toggle-invite',{code:t.dataset.toggle,active:t.dataset.active==='1'});
       await refreshAll();
     }
