@@ -61,7 +61,7 @@ const DEVICE_COOKIE='edukot_admin_device';
 const DEVICE_TTL=30*86400;
 function readDeviceToken(req){
   const cookie=String(req.headers.cookie||'');
-  const match=cookie.match(/(?:^|;\\s*)edukot_admin_device=([A-Za-z0-9_-]{43})(?:;|$)/);
+  const match=cookie.match(/(?:^|;\s*)edukot_admin_device=([A-Za-z0-9_-]{43})(?:;|$)/);
   return match?match[1]:'';
 }
 function setDeviceCookie(res,token,maxAge=DEVICE_TTL){
