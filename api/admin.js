@@ -199,7 +199,7 @@ export default async function handler(req,res){
       }while(cursor!=='0');
       return send(res,200,{items});
     }
-    if(action==='teacher-sync-delete-hash'&&req.method==='POST'){const syncHash=String(body.hash||'');if(!/^[a-f0-9]{64}$/.test(syncHash))return send(res,400,{error:'Nieprawidłowy identyfikator'});await redis(['SADD','dziennik-kotow:sync:revoked',syncHash]);await redis(['DEL','dziennik-kotow:sync:'+syncHash]);return send(res,200,{ok:true});}
+    if(action==='teacher-sync-delete-hash'&&req.method==='POST'){const syncHash=String(body.hash||'');if(!/^[a-f0-9]{64}$/.test(syncHash))return send(res,400,{error:'Nieprawidłowy identyfikator'});await redis(['SADD','dziennik-kotow:sync:revoked',syncHash]);await redis(['DEL','dziennik-kotow:sync:'+syncHash,'dziennik-kotow:sync-code:'+syncHash]);return send(res,200,{ok:true});}
     if(action==='teacher-sync-delete'&&req.method==='POST'){
       const code=String(body.code||'').trim();
       if(code.length<4||code.length>100)return send(res,400,{error:'Kod musi mieć od 4 do 100 znaków.'});
@@ -217,7 +217,10 @@ export default async function handler(req,res){
         if(keys.length){
           for(const key of keys){
             const syncHash=String(key).slice('dziennik-kotow:sync:'.length);
-            if(/^[a-f0-9]{64}$/.test(syncHash))await redis(['SADD','dziennik-kotow:sync:revoked',syncHash]);
+            if(/^[a-f0-9]{64}$/.test(syncHash)){
+              await redis(['SADD','dziennik-kotow:sync:revoked',syncHash]);
+              await redis(['DEL','dziennik-kotow:sync-code:'+syncHash]);
+            }
           }
           for(let i=0;i<keys.length;i+=100){
             const batch=keys.slice(i,i+100);
