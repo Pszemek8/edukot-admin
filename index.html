@@ -449,6 +449,7 @@ document.addEventListener('click',async e=>{
 });
 
 {
+  const hadSessionCredentials=!!(adminLogin||adminPassword);
   (async()=>{
     const auth=await api('verify');
     const state=await api('passkey-status');
@@ -472,7 +473,7 @@ document.addEventListener('click',async e=>{
     $('#loginSection').classList.remove('hidden');
     $('#panel').classList.add('hidden');
     $('#logout').classList.add('hidden');
-    if(adminLogin||adminPassword){
+    if(hadSessionCredentials){
       const msg=$('#loginMsg');
       msg.classList.remove('hidden');
       msg.textContent=passkeyErrorMessage(error);
