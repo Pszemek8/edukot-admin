@@ -21,7 +21,6 @@ const reqKey=id=>'edukot:request:'+hash(id);
 const INVITES_SET='edukot:invites';
 const PASSKEYS_KEY='edukot:admin:passkeys';
 const PASSKEY_POLICY='edukot:admin:passkey-required';
-const PASSKEY_POLICY='edukot:admin:passkey-required';
 const CHALLENGE_TTL=300;
 function requestOrigin(req){
   const origin=String(req.headers.origin||'');
@@ -103,8 +102,6 @@ export default async function handler(req,res){
 
     if(!await adminAuth(req,res))return;
 
-    if(action==='passkey-policy'&&req.method==='GET'){return send(res,200,{required:(await redis(['GET',PASSKEY_POLICY]))==='1'});}
-    if(action==='passkey-policy-set'&&req.method==='POST'){await redis(['SET',PASSKEY_POLICY,body.required?'1':'0']);return send(res,200,{ok:true,required:!!body.required});}
     if(action==='passkey-policy'&&req.method==='GET'){return send(res,200,{required:(await redis(['GET',PASSKEY_POLICY]))==='1'});}
     if(action==='passkey-policy-set'&&req.method==='POST'){await redis(['SET',PASSKEY_POLICY,body.required?'1':'0']);return send(res,200,{ok:true,required:!!body.required});}
     if(action==='passkey-status'&&req.method==='GET'){
