@@ -295,7 +295,7 @@ function showTeacherSyncMsg(message,isError){
 $('#deleteTeacherSync').onclick=()=>deleteTeacherSyncCode(false);
 $('#deleteAllTeacherSync').onclick=()=>deleteTeacherSyncCode(true);
 $('#refreshTeacherSync').onclick=refreshTeacherSyncList;
-async function refreshTeacherSyncList(){try{const d=await api('teacher-sync-list');const el=$('#teacherSyncList');el.innerHTML=d.items.length?d.items.map(x=>`<div class="entry"><b>Synchronizacja <span id="syncid-${esc(x.id)}">${esc(x.id.slice(0,12))}…</span></b><div class="muted">Hash ID — oryginalnego kodu nie da się odtworzyć z bazy.</div><div class="row"><button class="btn" data-revealsync="${esc(x.id)}">👁️ Pokaż ID</button><button class="btn" data-copysync="${esc(x.id)}">📋 Kopiuj ID</button><button class="btn danger" data-syncdelete="${esc(x.id)}">Usuń tę synchronizację</button></div></div>`).join(''):'<p class="muted">Brak zapisanych synchronizacji.</p>';}catch(e){$('#teacherSyncList').textContent=e.message}}
+async function refreshTeacherSyncList(){try{const d=await api('teacher-sync-list');window.teacherSyncItems=d.items||[];const el=$('#teacherSyncList');el.innerHTML=d.items.length?d.items.map(x=>`<div class="entry"><b>Synchronizacja <span id="syncid-${esc(x.id)}">${esc(x.id.slice(0,12))}…</span></b><div class="muted">Kod synchronizacji (zaszyfrowany w bazie): <span id="synccode-${esc(x.id)}">${x.code? "••••••••" : "Brak — pokaże się po kolejnej synchronizacji"}</span></div><div class="row"><button class="btn" data-revealsync="${esc(x.id)}">👁️ Pokaż kod</button><button class="btn" data-copysync="${esc(x.id)}">📋 Kopiuj kod</button><button class="btn danger" data-syncdelete="${esc(x.id)}">Usuń tę synchronizację</button></div></div>`).join(''):'<p class="muted">Brak zapisanych synchronizacji.</p>';}catch(e){$('#teacherSyncList').textContent=e.message}}
 
 $('#maintenanceOn').onclick=()=>setMaintenance(true);
 $('#maintenanceOff').onclick=()=>setMaintenance(false);
@@ -406,8 +406,8 @@ $('#btnClearRequests').onclick=async()=>{
 document.addEventListener('click',async e=>{
   const t=e.target;
   try{
-    if(t.dataset?.revealsync){const el=$('#syncid-'+t.dataset.revealsync);if(el)el.textContent=t.dataset.revealsync;}
-    if(t.dataset?.copysync){await navigator.clipboard.writeText(t.dataset.copysync);alert('Skopiowano ID synchronizacji.');}
+    if(t.dataset?.revealsync){const item=window.teacherSyncItems?.find(x=>x.id===t.dataset.revealsync);const el=$('#synccode-'+t.dataset.revealsync);if(el)el.textContent=item?.code||'Brak kodu — zsynchronizuj ponownie';}
+    if(t.dataset?.copysync){const item=window.teacherSyncItems?.find(x=>x.id===t.dataset.copysync);if(!item?.code){alert('Kod pojawi się po kolejnej synchronizacji nauczyciela.');return;}await navigator.clipboard.writeText(item.code);alert('Skopiowano kod synchronizacji.');}
     if(t.dataset?.syncdelete){if(!confirm('Usunąć tę synchronizację?'))return;await api('teacher-sync-delete-hash',{hash:t.dataset.syncdelete});await refreshTeacherSyncList();}
     if(t.dataset?.toggle){
       await api('toggle-invite',{code:t.dataset.toggle,active:t.dataset.active==='1'});
