@@ -235,7 +235,8 @@ $('#forgetDevice').onclick=async()=>{
     alert('To urządzenie zostało zapomniane. Przy następnym logowaniu użyj loginu, hasła i Passkey.');
   }catch(e){alert(e.message)}
 };
-$('#logout').onclick=()=>{
+$('#logout').onclick=async()=>{
+  try{await api('device-forget')}catch{}
   adminLogin='';
   adminPassword='';
   sessionStorage.removeItem(KEY_LOGIN);
