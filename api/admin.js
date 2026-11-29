@@ -57,6 +57,16 @@ const clientIp=req=>String(req.headers['x-forwarded-for']||req.socket?.remoteAdd
 async function hits(name,ip){return Number(await redis(['GET','edukot:rl:'+name+':'+hash(ip)]))||0}
 async function addHit(name,ip,ttl){const k='edukot:rl:'+name+':'+hash(ip);const n=await redis(['INCR',k]);if(n===1)await redis(['EXPIRE',k,ttl])}
 
+const DEVICE_COOKIE='edukot_admin_device';
+const DEVICE_TTL=30*86400;
+function readDeviceToken(req){
+  const cookie=String(req.headers.cookie||'');
+  const match=cookie.match(/(?:^|;\\s*)edukot_admin_device=([A-Za-z0-9_-]{43})(?:;|$)/);
+  return match?match[1]:'';
+}
+function setDeviceCookie(res,token,maxAge=DEVICE_TTL){
+  res.setHeader('Set-Cookie',`${DEVICE_COOKIE}=${token}; Path=/; Max-Age=${maxAge}; HttpOnly; Secure; SameSite=Strict`);
+}
 function safeEqual(a,b){
   const ha=Buffer.from(hash(a));
   const hb=Buffer.from(hash(b));
@@ -70,6 +80,11 @@ async function adminAuth(req,res){
   if(!wantLogin||!wantPass){
     send(res,503,{error:'Brak zmiennych EDUKOT_ADMIN_LOGIN i EDUKOT_ADMIN_PASSWORD w Vercel (Settings → Environment Variables).'});
     return false;
+  }
+  const deviceToken=readDeviceToken(req);
+  if(deviceToken){
+    const trusted=await redis(['GET','edukot:admin:trusted-device:'+hash(deviceToken)]);
+    if(trusted==='1'){req.adminRememberedDevice=true;return true;}
   }
   const ip=clientIp(req);
   if(await hits('admin',ip)>=8){send(res,429,{error:'Zbyt wiele błędnych prób. Spróbuj za 15 minut.'});return false}
@@ -97,7 +112,7 @@ export default async function handler(req,res){
 
     if(req.method==='POST'&&action==='verify'){
       if(!await adminAuth(req,res))return;
-      return send(res,200,{ok:true,hasTeacherPin:!!process.env.EDUKOT_TEACHER_PIN,hasRedis:!!(process.env.UPSTASH_REDIS_REST_URL&&process.env.UPSTASH_REDIS_REST_TOKEN)});
+      return send(res,200,{ok:true,rememberedDevice:!!req.adminRememberedDevice,hasTeacherPin:!!process.env.EDUKOT_TEACHER_PIN,hasRedis:!!(process.env.UPSTASH_REDIS_REST_URL&&process.env.UPSTASH_REDIS_REST_TOKEN)});
     }
 
     if(!await adminAuth(req,res))return;
@@ -165,6 +180,19 @@ export default async function handler(req,res){
       if(!verification.verified)return send(res,401,{error:'Nie udało się potwierdzić Passkey.'});
       stored.counter=verification.authenticationInfo.newCounter;
       await redis(['SET',PASSKEYS_KEY,JSON.stringify(list)]);
+      let rememberedDevice=false;
+      if(body.rememberDevice===true&&(await redis(['GET',PASSKEY_POLICY]))==='1'){
+        const token=randomBytes(32).toString('base64url');
+        await redis(['SET','edukot:admin:trusted-device:'+hash(token),'1','EX',DEVICE_TTL]);
+        setDeviceCookie(res,token);
+        rememberedDevice=true;
+      }
+      return send(res,200,{ok:true,rememberedDevice});
+    }
+    if(action==='device-forget'&&req.method==='POST'){
+      const token=readDeviceToken(req);
+      if(token)await redis(['DEL','edukot:admin:trusted-device:'+hash(token)]);
+      setDeviceCookie(res,'',0);
       return send(res,200,{ok:true});
     }
     if(action==='passkey-remove'&&req.method==='POST'){
