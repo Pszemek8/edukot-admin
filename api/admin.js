@@ -1,4 +1,4 @@
-import {createHash,timingSafeEqual,randomBytes} from 'node:crypto';
+import {createHash,timingSafeEqual,randomBytes,createDecipheriv} from 'node:crypto';
 import {
   generateRegistrationOptions, verifyRegistrationResponse,
   generateAuthenticationOptions, verifyAuthenticationResponse
@@ -173,7 +173,32 @@ export default async function handler(req,res){
     }
     // Kody synchronizacji dziennika nauczyciela (oddzielone od kodów rodziców).
     const teacherSyncKey=code=>'dziennik-kotow:sync:'+hash('dziennik-kotow:'+String(code).trim());
-    if(action==='teacher-sync-list'&&req.method==='GET'){let cursor='0',items=[];do{const result=await redis(['SCAN',cursor,'MATCH','dziennik-kotow:sync:*','COUNT',100]);cursor=String(result?.[0]??'0');const keys=(Array.isArray(result?.[1])?result[1]:[]).filter(key=>/^[a-f0-9]{64}$/.test(String(key).slice('dziennik-kotow:sync:'.length)));items.push(...keys.map(key=>({id:key.slice('dziennik-kotow:sync:'.length)})));}while(cursor!=='0');return send(res,200,{items});}
+    if(action==='teacher-sync-list'&&req.method==='GET'){
+      const redisToken=process.env.UPSTASH_REDIS_REST_TOKEN;
+      if(!redisToken)return send(res,503,{error:'Brak konfiguracji Upstash'});
+      const encryptionKey=createHash('sha256').update('edukot-sync-code:'+redisToken).digest();
+      function decryptSyncCode(value){
+        try{
+          const [iv,tag,data]=String(value||'').split('.');
+          if(!iv||!tag||!data)return null;
+          const decipher=createDecipheriv('aes-256-gcm',encryptionKey,Buffer.from(iv,'base64url'));
+          decipher.setAuthTag(Buffer.from(tag,'base64url'));
+          return Buffer.concat([decipher.update(Buffer.from(data,'base64url')),decipher.final()]).toString('utf8');
+        }catch{return null}
+      }
+      let cursor='0',items=[];
+      do{
+        const result=await redis(['SCAN',cursor,'MATCH','dziennik-kotow:sync:*','COUNT',100]);
+        cursor=String(result?.[0]??'0');
+        const keys=(Array.isArray(result?.[1])?result[1]:[]).filter(key=>/^[a-f0-9]{64}$/.test(String(key).slice('dziennik-kotow:sync:'.length)));
+        for(const key of keys){
+          const id=key.slice('dziennik-kotow:sync:'.length);
+          const encrypted=await redis(['GET','dziennik-kotow:sync-code:'+id]);
+          items.push({id,code:decryptSyncCode(encrypted)});
+        }
+      }while(cursor!=='0');
+      return send(res,200,{items});
+    }
     if(action==='teacher-sync-delete-hash'&&req.method==='POST'){const syncHash=String(body.hash||'');if(!/^[a-f0-9]{64}$/.test(syncHash))return send(res,400,{error:'Nieprawidłowy identyfikator'});await redis(['SADD','dziennik-kotow:sync:revoked',syncHash]);await redis(['DEL','dziennik-kotow:sync:'+syncHash]);return send(res,200,{ok:true});}
     if(action==='teacher-sync-delete'&&req.method==='POST'){
       const code=String(body.code||'').trim();
