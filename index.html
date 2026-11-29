@@ -225,8 +225,14 @@ $('#adminLogin').addEventListener('keydown',e=>{if(e.key==='Enter')$('#adminPass
 $('#forgetDevice').onclick=async()=>{
   try{
     await api('device-forget');
+    adminLogin='';adminPassword='';
+    sessionStorage.removeItem(KEY_LOGIN);sessionStorage.removeItem(KEY_PASS);
+    $('#panel').classList.add('hidden');
+    $('#loginSection').classList.remove('hidden');
     $('#forgetDevice').classList.add('hidden');
-    alert('To urządzenie nie będzie już zapamiętane. Przy następnym logowaniu może być potrzebny Passkey.');
+    $('#logout').classList.add('hidden');
+    $('#adminLogin').value='';$('#adminPassword').value='';
+    alert('To urządzenie zostało zapomniane. Przy następnym logowaniu użyj loginu, hasła i Passkey.');
   }catch(e){alert(e.message)}
 };
 $('#logout').onclick=()=>{
