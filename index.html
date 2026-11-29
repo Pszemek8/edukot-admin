@@ -149,6 +149,11 @@ let adminPassword=sessionStorage.getItem(KEY_PASS)||'';
 function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function url(path){return (API_BASE||'')+path}
 
+function passkeyErrorMessage(e){
+  if(e?.name==='NotAllowedError'||/timed out|not allowed|cancel/i.test(e?.message||''))return 'Logowanie Passkey zostało anulowane lub upłynął limit czasu. Kliknij „Zaloguj” i spróbuj ponownie.';
+  return e?.message||'Nie udało się zalogować.';
+}
+
 async function api(action,extra={},method){
   const isGet=['summary','invites','requests','passkey-status','maintenance-status','passkey-policy','teacher-sync-list','passkey-policy'].includes(action);
   const m=method||(isGet?'GET':'POST');
@@ -204,7 +209,7 @@ async function doLogin(){
     adminPassword='';
     sessionStorage.removeItem(KEY_LOGIN);
     sessionStorage.removeItem(KEY_PASS);
-    msg.textContent=e.message;
+    msg.textContent=passkeyErrorMessage(e);
     msg.classList.add('error');
   }
 }
@@ -434,7 +439,8 @@ if(adminLogin&&adminPassword){
   (async()=>{
     await api('verify');
     const state=await api('passkey-status');
-    if(state.registered){
+    const policy=await api('passkey-policy');
+    if(state.registered&&policy.required){
       const {startAuthentication}=await import('https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@13.3.0/+esm');
       const setup=await api('passkey-login-options');
       const response=await startAuthentication({optionsJSON:setup.options});
@@ -454,7 +460,7 @@ if(adminLogin&&adminPassword){
     $('#logout').classList.add('hidden');
     const msg=$('#loginMsg');
     msg.classList.remove('hidden');
-    msg.textContent=error.message||'Nie udało się zalogować.';
+    msg.textContent=passkeyErrorMessage(error);
     msg.classList.add('error');
   });
 }
