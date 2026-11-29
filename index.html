@@ -150,7 +150,7 @@ function esc(s){return String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 function url(path){return (API_BASE||'')+path}
 
 async function api(action,extra={},method){
-  const isGet=['summary','invites','requests','passkey-status','maintenance-status','passkey-policy','teacher-sync-list'].includes(action);
+  const isGet=['summary','invites','requests','passkey-status','maintenance-status','passkey-policy','teacher-sync-list','passkey-policy'].includes(action);
   const m=method||(isGet?'GET':'POST');
   const r=await fetch(url('/api/admin')+(isGet?'?action='+encodeURIComponent(action):''),{
     method:m,
@@ -189,7 +189,7 @@ async function doLogin(){
     sessionStorage.setItem(KEY_LOGIN,adminLogin);
     sessionStorage.setItem(KEY_PASS,adminPassword);
     const state=await api('passkey-status');
-    if(state.registered){
+    if(state.registered&&(await api('passkey-policy')).required){
       const {startAuthentication}=await import('https://cdn.jsdelivr.net/npm/@simplewebauthn/browser@13.3.0/+esm');
       const setup=await api('passkey-login-options');
       const response=await startAuthentication({optionsJSON:setup.options});
@@ -228,6 +228,7 @@ $('#refresh').onclick=()=>refreshAll();
 async function refreshAdminPasskey(){
   try{
     const state=await api('passkey-status');
+    $('#passkeyRequired').checked=(await api('passkey-policy')).required;
     $('#passkeyInfo').textContent=state.registered
       ?'Passkey jest skonfigurowany. Przy każdym nowym logowaniu po loginie i haśle będzie wymagane potwierdzenie Passkey.'
       :'Passkey nie jest jeszcze skonfigurowany. Dodaj go, aby włączyć dodatkowe potwierdzenie logowania.';
@@ -245,7 +246,8 @@ $('#addAdminPasskey').onclick=async()=>{
     await refreshAdminPasskey();
   }catch(e){alert('Nie udało się dodać Passkey: '+(e.message||'spróbuj ponownie'))}
 };
-$('#passkeyRequired').onchange=async()=>{try{await api('passkey-policy-set',{required:$('#passkeyRequired').checked});await refreshAdminPasskey()}catch(e){alert(e.message);$('#passkeyRequired').checked=!$('#passkeyRequired').checked}};\n$('#removeAdminPasskey').onclick=async()=>{
+$('#passkeyRequired').onchange=async()=>{try{await api('passkey-policy-set',{required:$('#passkeyRequired').checked});await refreshAdminPasskey()}catch(e){alert(e.message);$('#passkeyRequired').checked=!$('#passkeyRequired').checked}};
+$('#removeAdminPasskey').onclick=async()=>{
   if(!confirm('Usunąć Passkey administratora? Kolejne logowanie będzie wymagało tylko loginu i hasła.'))return;
   try{await api('passkey-remove');await refreshAdminPasskey();alert('Passkey usunięty.')}
   catch(e){alert(e.message)}
@@ -291,7 +293,9 @@ function showTeacherSyncMsg(message,isError){
   if(isError)el.classList.add('error');
 }
 $('#deleteTeacherSync').onclick=()=>deleteTeacherSyncCode(false);
-$('#deleteAllTeacherSync').onclick=()=>deleteTeacherSyncCode(true);\n$('#refreshTeacherSync').onclick=refreshTeacherSyncList;\nasync function refreshTeacherSyncList(){try{const d=await api('teacher-sync-list');const el=$('#teacherSyncList');el.innerHTML=d.items.length?d.items.map(x=>`<div class=\"entry\"><b>Synchronizacja ${esc(x.id.slice(0,12))}…</b><div class=\"muted\">Identyfikator techniczny · nie jest oryginalnym kodem</div><button class=\"btn danger\" data-syncdelete=\"${esc(x.id)}\">Usuń tę synchronizację</button></div>`).join(''):'<p class=\"muted\">Brak zapisanych synchronizacji.</p>';}catch(e){$('#teacherSyncList').textContent=e.message}}
+$('#deleteAllTeacherSync').onclick=()=>deleteTeacherSyncCode(true);
+$('#refreshTeacherSync').onclick=refreshTeacherSyncList;
+async function refreshTeacherSyncList(){try{const d=await api('teacher-sync-list');const el=$('#teacherSyncList');el.innerHTML=d.items.length?d.items.map(x=>`<div class=\"entry\"><b>Synchronizacja ${esc(x.id.slice(0,12))}…</b><div class=\"muted\">Identyfikator techniczny · nie jest oryginalnym kodem</div><button class=\"btn danger\" data-syncdelete=\"${esc(x.id)}\">Usuń tę synchronizację</button></div>`).join(''):'<p class=\"muted\">Brak zapisanych synchronizacji.</p>';}catch(e){$('#teacherSyncList').textContent=e.message}}
 
 $('#maintenanceOn').onclick=()=>setMaintenance(true);
 $('#maintenanceOff').onclick=()=>setMaintenance(false);
@@ -402,7 +406,8 @@ $('#btnClearRequests').onclick=async()=>{
 document.addEventListener('click',async e=>{
   const t=e.target;
   try{
-    if(t.dataset?.syncdelete){if(!confirm('Usunąć tę synchronizację?'))return;await api('teacher-sync-delete-hash',{hash:t.dataset.syncdelete});await refreshTeacherSyncList();}\n    if(t.dataset?.toggle){
+    if(t.dataset?.syncdelete){if(!confirm('Usunąć tę synchronizację?'))return;await api('teacher-sync-delete-hash',{hash:t.dataset.syncdelete});await refreshTeacherSyncList();}
+    if(t.dataset?.toggle){
       await api('toggle-invite',{code:t.dataset.toggle,active:t.dataset.active==='1'});
       await refreshAll();
     }
