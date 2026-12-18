@@ -270,13 +270,17 @@ export default async function handler(req,res){
       const raw=await redis(['GET','edukot:maintenance']);
       let state={enabled:false,message:''};
       if(raw){try{state=Object.assign(state,JSON.parse(raw))}catch{}}
-      return send(res,200,{enabled:!!state.enabled,message:String(state.message||'')});
+      return send(res,200,{enabled:!!state.enabled,emoji:String(state.emoji||'🛠️'),title:String(state.title||'Przerwa techniczna'),message:String(state.message||''),footer:String(state.footer||'Spróbuj ponownie za chwilę. 🐾')});
     }
     if(action==='maintenance-set'&&req.method==='POST'){
       const enabled=body.enabled===true||body.enabled==='true'||body.enabled===1||body.enabled==='1';
-      const message=String(body.message||'Przepraszamy, naprawiamy błędy. Aplikacja może chwilowo nie działać.').slice(0,240);
-      await redis(['SET','edukot:maintenance',JSON.stringify({enabled,message,updatedAt:Date.now()})]);
-      return send(res,200,{ok:true,enabled,message});
+      const emoji=String(body.emoji||'🛠️').slice(0,12);
+      const title=String(body.title||'Przerwa techniczna').slice(0,100);
+      const message=String(body.message||'Przepraszamy, naprawiamy błędy. Aplikacja może chwilowo nie działać.').slice(0,500);
+      const footer=String(body.footer||'').slice(0,160);
+      const state={enabled,emoji,title,message,footer,updatedAt:Date.now()};
+      await redis(['SET','edukot:maintenance',JSON.stringify(state)]);
+      return send(res,200,{ok:true,...state});
     }
 
     // Podsumowanie
