@@ -77,8 +77,14 @@ h2{font:700 26px Caveat;color:var(--blue);margin:0 0 10px}
   <div class="card">
     <h2>🛠️ Komunikat o przerwie technicznej</h2>
     <p class="muted" id="maintenanceInfo">Sprawdzam status…</p>
-    <label for="maintenanceMessage">Treść komunikatu</label>
-    <textarea id="maintenanceMessage" rows="3" maxlength="240">Przepraszamy, naprawiamy błędy. Aplikacja może chwilowo nie działać.</textarea>
+    <label for="maintenanceEmoji">Emotka okna</label>
+    <select id="maintenanceEmoji"><option>🛠️</option><option>🐱</option><option>🐾</option><option>🔧</option><option>🚧</option><option>⏳</option><option>💜</option><option>⚙️</option><option>🌙</option><option>✨</option><option>📢</option><option>❤️</option></select>
+    <label for="maintenanceTitle">Nagłówek okna</label>
+    <input id="maintenanceTitle" maxlength="100" value="Przerwa techniczna">
+    <label for="maintenanceMessage">Główny tekst</label>
+    <textarea id="maintenanceMessage" rows="3" maxlength="500">Przepraszamy, naprawiamy błędy. Aplikacja może chwilowo nie działać.</textarea>
+    <label for="maintenanceFooter">Tekst na dole okna</label>
+    <input id="maintenanceFooter" maxlength="160" value="Spróbuj ponownie za chwilę. 🐾">
     <p class="row">
       <button class="btn warn" id="maintenanceOn" type="button">Włącz komunikat</button>
       <button class="btn" id="maintenanceOff" type="button">Wyłącz komunikat</button>
@@ -282,7 +288,7 @@ async function refreshMaintenance(){
   try{
     const s=await api('maintenance-status');
     $('#maintenanceInfo').textContent=s.enabled?'🟠 Komunikat jest WŁĄCZONY.':'🟢 Komunikat jest wyłączony.';
-    if(s.message)$('#maintenanceMessage').value=s.message;
+    $('#maintenanceEmoji').value=s.emoji||'🛠️';$('#maintenanceTitle').value=s.title||'Przerwa techniczna';$('#maintenanceMessage').value=s.message||'';$('#maintenanceFooter').value=s.footer||'Spróbuj ponownie za chwilę. 🐾';
   }catch(e){$('#maintenanceInfo').textContent=e.message}
 }
 async function setMaintenance(enabled){
@@ -290,8 +296,11 @@ async function setMaintenance(enabled){
   box.classList.remove('hidden','error');
   box.textContent='Zapisywanie…';
   try{
+    const emoji=$('#maintenanceEmoji').value||'🛠️';
+    const title=$('#maintenanceTitle').value.trim()||'Przerwa techniczna';
     const message=$('#maintenanceMessage').value.trim()||'Przepraszamy, naprawiamy błędy. Aplikacja może chwilowo nie działać.';
-    await api('maintenance-set',{enabled,message});
+    const footer=$('#maintenanceFooter').value.trim();
+    await api('maintenance-set',{enabled,emoji,title,message,footer});
     box.textContent=enabled?'Włączono komunikat w aplikacji rodzica i nauczyciela.':'Wyłączono komunikat. Aplikacje wrócą do normalnego działania.';
     await refreshMaintenance();
   }catch(e){box.textContent=e.message;box.classList.add('error')}
