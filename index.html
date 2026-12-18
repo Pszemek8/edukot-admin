@@ -42,6 +42,26 @@ h2{font:700 26px Caveat;color:var(--blue);margin:0 0 10px}
 .foot{text-align:center;color:var(--muted);padding:20px;font-size:14px}
 .tools .btn{margin:4px 0}
 #findResult{margin-top:10px}
+
+/* Kreator stron */
+.builder-layout{display:grid;grid-template-columns:230px minmax(0,1fr);gap:14px}
+.builder-side,.builder-stage{background:#020617;border:1px solid var(--line);border-radius:12px;padding:12px;min-width:0}
+.builder-stage{overflow:auto;min-height:420px}
+.builder-toolbar{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:10px}
+.builder-toolbar .btn{font-size:15px}
+.builder-canvas{background:#fff;color:#172033;min-height:360px;width:100%;max-width:900px;margin:auto;padding:22px;border-radius:8px;position:relative}
+.builder-canvas.mobile{max-width:390px;min-height:650px}
+.builder-item{position:relative;padding:8px;margin:6px 0;border:1px dashed transparent;border-radius:6px;cursor:pointer;overflow-wrap:anywhere}
+.builder-item.selected{border:2px solid #8b5cf6;background:#8b5cf610}
+.builder-item img{max-width:100%;height:auto;display:block}
+.builder-item button{cursor:pointer}
+.builder-item .builder-section{padding:22px;border-radius:10px;min-height:70px}
+.builder-side input,.builder-side textarea,.builder-side select{margin-bottom:8px}
+.builder-side input[type=color]{height:42px;padding:4px}
+.builder-side .btn{width:100%;margin:3px 0}
+.builder-empty{color:#64748b;text-align:center;padding:50px 12px}
+@media(max-width:720px){.builder-layout{grid-template-columns:1fr}.builder-stage{min-height:300px}}
+
 </style>
 </head>
 <body>
@@ -91,6 +111,33 @@ h2{font:700 26px Caveat;color:var(--blue);margin:0 0 10px}
     </p>
     <div id="maintenanceMsg" class="notice hidden" aria-live="polite"></div>
   </div>
+
+  <div class="card">
+    <h2>🎨 Kreator stron WWW</h2>
+    <p class="muted">Zbuduj prostą stronę z elementów, ustaw ich wygląd i pobierz gotowy plik HTML. Projekty zapisują się w tej przeglądarce.</p>
+    <label for="builderProjectName">Nazwa projektu</label>
+    <div class="row"><input id="builderProjectName" value="Moja strona" maxlength="60" style="flex:1;min-width:160px"><button class="btn primary" id="builderSave">💾 Zapisz</button><button class="btn" id="builderExport">⬇️ Pobierz HTML</button></div>
+    <div class="row" style="margin:10px 0"><label style="margin:0">Podgląd:</label><button class="btn" id="builderDesktop">🖥️ Komputer</button><button class="btn" id="builderMobile">📱 Telefon</button><button class="btn danger" id="builderClear">Wyczyść stronę</button></div>
+    <div class="builder-layout">
+      <aside class="builder-side">
+        <b>➕ Dodaj element</b>
+        <button class="btn" data-add="heading">Tytuł</button>
+        <button class="btn" data-add="text">Tekst</button>
+        <button class="btn" data-add="image">Obrazek (URL)</button>
+        <button class="btn" data-add="button">Przycisk</button>
+        <button class="btn" data-add="section">Sekcja / tło</button>
+        <hr style="border-color:var(--line)">
+        <b>✏️ Edytuj zaznaczony</b>
+        <div id="builderInspector" class="muted">Kliknij element na podglądzie, aby go edytować.</div>
+        <button class="btn" id="builderUp">⬆️ Przesuń wyżej</button>
+        <button class="btn" id="builderDown">⬇️ Przesuń niżej</button>
+        <button class="btn danger" id="builderRemove">Usuń element</button>
+      </aside>
+      <div class="builder-stage"><div id="builderCanvas" class="builder-canvas"><div class="builder-empty">Dodaj pierwszy element z panelu po lewej ✨</div></div></div>
+    </div>
+    <div id="builderMsg" class="notice hidden" aria-live="polite"></div>
+  </div>
+
   <div class="card">
     <h2>Status systemu</h2>
     <div class="grid">
@@ -497,6 +544,88 @@ document.addEventListener('click',async e=>{
     }
   });
 }
+
+
+/* Lokalny kreator stron WWW */
+(()=>{
+ const canvas=$('#builderCanvas'), inspector=$('#builderInspector'), msg=$('#builderMsg');
+ let items=[],selected=-1;
+ const storeKey='edukot-admin-page-builder-v1';
+ const say=t=>{msg.textContent=t;msg.classList.remove('hidden')};
+ const defaults={
+  heading:{type:'heading',text:'Witaj na mojej stronie!',color:'#172033',size:34,align:'center'},
+  text:{type:'text',text:'Tutaj wpisz swoją treść. Możesz ją dowolnie zmieniać.',color:'#334155',size:18,align:'left'},
+  image:{type:'image',url:'https://placehold.co/800x350?text=Twoj+obrazek',alt:'Obrazek',width:100},
+  button:{type:'button',text:'Kliknij tutaj',url:'#',color:'#ffffff',bg:'#7c3aed',size:17},
+  section:{type:'section',text:'Nowa sekcja',bg:'#f1f5f9',color:'#172033',size:20}
+ };
+ function safeUrl(v){try{const u=new URL(v,location.href);return ['http:','https:'].includes(u.protocol)?u.href:'#'}catch{return '#'}}
+ function render(){
+  canvas.innerHTML='';
+  if(!items.length){canvas.innerHTML='<div class="builder-empty">Dodaj pierwszy element z panelu po lewej ✨</div>';inspector.textContent='Kliknij element na podglądzie, aby go edytować.';return}
+  items.forEach((it,i)=>{
+   const el=document.createElement('div');el.className='builder-item'+(i===selected?' selected':'');el.dataset.index=i;
+   if(it.type==='heading'){const h=document.createElement('div');h.textContent=it.text;h.style.cssText='font-weight:700;line-height:1.2';el.append(h)}
+   if(it.type==='text'){const p=document.createElement('div');p.textContent=it.text;p.style.lineHeight='1.5';el.append(p)}
+   if(it.type==='image'){const im=document.createElement('img');im.src=safeUrl(it.url);im.alt=it.alt||'';im.style.width=(it.width||100)+'%';im.onerror=()=>{im.alt='Nie udało się wczytać obrazka'};el.append(im)}
+   if(it.type==='button'){const b=document.createElement('button');b.textContent=it.text;b.style.cssText='border:0;border-radius:8px;padding:11px 20px;font-size:'+it.size+'px;color:'+it.color+';background:'+it.bg;el.append(b)}
+   if(it.type==='section'){const s=document.createElement('div');s.className='builder-section';s.textContent=it.text;s.style.cssText='background:'+it.bg+';color:'+it.color+';font-size:'+it.size+'px';el.append(s)}
+   const size=it.size||18;if(['heading','text'].includes(it.type))el.style.fontSize=size+'px';
+   if(it.color&&it.type!=='button')el.style.color=it.color;
+   if(it.align)el.style.textAlign=it.align;
+   el.onclick=()=>{selected=i;render()};
+   canvas.append(el);
+  });
+  renderInspector();
+ }
+ function field(label,key,type='text',opts={}){
+  const wrap=document.createElement('label');wrap.textContent=label;
+  let input;
+  if(type==='textarea'){input=document.createElement('textarea');input.rows=3}
+  else {input=document.createElement('input');input.type=type}
+  input.value=items[selected]?.[key]??'';
+  if(opts.min!==undefined)input.min=opts.min;if(opts.max!==undefined)input.max=opts.max;
+  input.oninput=()=>{let v=input.value;if(type==='number')v=Number(v);items[selected][key]=v;render()};
+  wrap.append(input);inspector.append(wrap);
+ }
+ function renderInspector(){
+  inspector.innerHTML='';
+  const it=items[selected];if(!it){inspector.textContent='Kliknij element na podglądzie, aby go edytować.';return}
+  if(['heading','text','button','section'].includes(it.type))field('Treść','text','textarea');
+  if(it.type==='image'){field('Adres obrazka (URL)','url');field('Opis obrazka','alt');field('Szerokość (%)','width','number',{min:10,max:100})}
+  if(['heading','text','button','section'].includes(it.type))field('Rozmiar tekstu (px)','size','number',{min:10,max:72});
+  if(['heading','text','section'].includes(it.type))field('Kolor tekstu','color','color');
+  if(it.type==='section')field('Kolor tła','bg','color');
+  if(it.type==='button'){field('Kolor tekstu','color','color');field('Kolor przycisku','bg','color');field('Link przycisku','url')}
+  if(['heading','text'].includes(it.type)){
+   const wrap=document.createElement('label');wrap.textContent='Wyrównanie';
+   const sel=document.createElement('select');['left','center','right'].forEach(v=>{const o=document.createElement('option');o.value=v;o.textContent=v==='left'?'Do lewej':v==='center'?'Środek':'Do prawej';sel.append(o)});sel.value=it.align||'left';sel.onchange=()=>{it.align=sel.value;render()};wrap.append(sel);inspector.append(wrap)
+  }
+ }
+ document.querySelectorAll('[data-add]').forEach(b=>b.onclick=()=>{items.push({...defaults[b.dataset.add]});selected=items.length-1;render()});
+ $('#builderRemove').onclick=()=>{if(selected<0)return;items.splice(selected,1);selected=Math.min(selected,items.length-1);render()};
+ $('#builderUp').onclick=()=>{if(selected<=0)return;[items[selected-1],items[selected]]=[items[selected],items[selected-1]];selected--;render()};
+ $('#builderDown').onclick=()=>{if(selected<0||selected>=items.length-1)return;[items[selected+1],items[selected]]=[items[selected],items[selected+1]];selected++;render()};
+ $('#builderDesktop').onclick=()=>canvas.classList.remove('mobile');
+ $('#builderMobile').onclick=()=>canvas.classList.add('mobile');
+ $('#builderClear').onclick=()=>{if(!confirm('Wyczyścić wszystkie elementy strony?'))return;items=[];selected=-1;render()};
+ $('#builderSave').onclick=()=>{try{const projects=JSON.parse(localStorage.getItem(storeKey)||'{}');const name=$('#builderProjectName').value.trim()||'Moja strona';projects[name]=items;localStorage.setItem(storeKey,JSON.stringify(projects));say('Zapisano projekt „'+name+'” w tej przeglądarce.')}catch(e){say('Nie udało się zapisać projektu: '+e.message)}};
+ $('#builderExport').onclick=()=>{
+  const body=items.map(it=>{
+   const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+   if(it.type==='heading')return '<h1 style="color:'+it.color+';font-size:'+it.size+'px;text-align:'+it.align+'">'+esc(it.text)+'</h1>';
+   if(it.type==='text')return '<p style="color:'+it.color+';font-size:'+it.size+'px;text-align:'+it.align+'">'+esc(it.text)+'</p>';
+   if(it.type==='image')return '<img src="'+esc(safeUrl(it.url))+'" alt="'+esc(it.alt)+'" style="width:'+Math.min(100,Math.max(10,it.width||100))+'%;height:auto">';
+   if(it.type==='button')return '<p><a href="'+esc(safeUrl(it.url))+'" style="display:inline-block;padding:11px 20px;border-radius:8px;text-decoration:none;background:'+it.bg+';color:'+it.color+';font-size:'+it.size+'px">'+esc(it.text)+'</a></p>';
+   return '<section style="padding:22px;margin:12px 0;border-radius:10px;background:'+it.bg+';color:'+it.color+';font-size:'+it.size+'px">'+esc(it.text)+'</section>';
+  }).join('\n');
+  const html='<!doctype html><html lang="pl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>'+($('#builderProjectName').value||'Moja strona').replace(/[&<>"]/g,'')+'</title><style>body{font-family:Arial,sans-serif;max-width:1000px;margin:30px auto;padding:20px;line-height:1.5}img{max-width:100%}</style></head><body>'+body+'</body></html>';
+  const blob=new Blob([html],{type:'text/html;charset=utf-8'}),a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download='moja-strona.html';a.click();URL.revokeObjectURL(a.href);say('Gotowe! Pobrano plik HTML. Możesz go później umieścić na hostingu.');
+ };
+ try{const p=JSON.parse(localStorage.getItem(storeKey)||'{}');const names=Object.keys(p);if(names.length){const latest=names[names.length-1];$('#builderProjectName').value=latest;items=Array.isArray(p[latest])?p[latest]:[]}}catch{}
+ render();
+})();
+
 
 if('serviceWorker'in navigator){
   window.addEventListener('load',()=>{
