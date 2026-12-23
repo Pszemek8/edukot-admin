@@ -1,3 +1,4 @@
+import { redis } from "../edukot-kv.js";
 import {createHash,timingSafeEqual,randomBytes,createDecipheriv} from 'node:crypto';
 import {
   generateRegistrationOptions, verifyRegistrationResponse,
@@ -7,14 +8,7 @@ import {
 const hash=s=>createHash('sha256').update(String(s)).digest('hex');
 const send=(res,n,d)=>res.status(n).json(d);
 
-async function redis(cmd){
-  const u=process.env.UPSTASH_REDIS_REST_URL,t=process.env.UPSTASH_REDIS_REST_TOKEN;
-  if(!u||!t)throw Error('Brak konfiguracji Upstash');
-  const r=await fetch(u,{method:'POST',headers:{Authorization:`Bearer ${t}`,'Content-Type':'application/json'},body:JSON.stringify(cmd)});
-  const j=await r.json();
-  if(!r.ok||j.error)throw Error('Błąd Redis');
-  return j.result;
-}
+import { redis } from "../edukot-kv.js";
 
 const inviteKey=code=>'edukot:invite:'+hash(String(code).trim().toUpperCase());
 const reqKey=id=>'edukot:request:'+hash(id);
