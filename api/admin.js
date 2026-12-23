@@ -105,7 +105,7 @@ export default async function handler(req,res){
 
     if(req.method==='POST'&&action==='verify'){
       if(!await adminAuth(req,res))return;
-      return send(res,200,{ok:true,rememberedDevice:!!req.adminRememberedDevice,hasTeacherPin:!!process.env.EDUKOT_TEACHER_PIN,hasRedis:!!(process.env.UPSTASH_REDIS_REST_URL&&process.env.UPSTASH_REDIS_REST_TOKEN)});
+      return send(res,200,{ok:true,rememberedDevice:!!req.adminRememberedDevice,hasTeacherPin:!!process.env.EDUKOT_TEACHER_PIN,hasRedis:!!(process.env.SUPABASE_URL&&process.env.EDUKOT_SUPABASE_BRIDGE_KEY)});
     }
 
     if(!await adminAuth(req,res))return;
