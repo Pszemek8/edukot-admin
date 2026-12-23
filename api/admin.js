@@ -8,7 +8,6 @@ import {
 const hash=s=>createHash('sha256').update(String(s)).digest('hex');
 const send=(res,n,d)=>res.status(n).json(d);
 
-import { redis } from "../edukot-kv.js";
 
 const inviteKey=code=>'edukot:invite:'+hash(String(code).trim().toUpperCase());
 const reqKey=id=>'edukot:request:'+hash(id);
